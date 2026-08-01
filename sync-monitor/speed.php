@@ -97,13 +97,32 @@ function renderHistory(items) {
     </table>`;
 }
 
-async function pollUntilDone() {
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+
+function elapsedSec(startedIso, fallbackSec) {
+  if (!startedIso) return fallbackSec;
+  const t = Date.parse(startedIso);
+  return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 1000)) : fallbackSec;
+}
+
+async function pollUntilDone(startedAt = Date.now()) {
+  let sawRunning = false;
   for (let i = 0; i < 120; i++) {
-    const r = await fetch('api.php?action=site_speed_poll');
-    const d = await r.json();
-    if (d.status === 'running') {
-      msg(`Mérés fut… (${d.label || 'nincs címke'}) — ${i * 2}s`);
-      await new Promise(res => setTimeout(res, 2000));
+    let d;
+    try {
+      const r = await fetch('api.php?action=site_speed_poll');
+      d = await r.json();
+    } catch (_) {
+      msg(`Monitor válaszra vár… (${i * 2}s) — a mérés közben is futhat a háttérben`);
+      await sleep(2000);
+      continue;
+    }
+    if (d.error) throw new Error(d.error);
+    if (d.status === 'running' || d.status === 'starting') {
+      sawRunning = true;
+      const sec = elapsedSec(d.started, i * 2);
+      msg(`Mérés fut… (${d.label || 'nincs címke'}) — ${sec}s`);
+      await sleep(2000);
       continue;
     }
     if (d.status === 'done' && d.result) {
@@ -115,11 +134,21 @@ async function pollUntilDone() {
     if (d.status === 'error') {
       throw new Error(d.result?.error || 'Mérés hiba');
     }
+    if (!sawRunning && Date.now() - startedAt < 20000) {
+      msg(`Indítás… (${i * 2}s)`);
+      await sleep(2000);
+      continue;
+    }
+    if (sawRunning) {
+      msg(`Eredményre vár… (${i * 2}s)`);
+      await sleep(2000);
+      continue;
+    }
     renderHistory(d.history || []);
-    msg('Nincs aktív mérés', false);
+    msg('Nincs aktív mérés — ha most indítottad, frissíts vagy nézd /tmp/sync_site_speed_worker.log a NAS-on', false);
     return;
   }
-  throw new Error('Timeout — nézd /tmp/sync_site_speed_worker.log a NAS-on');
+  throw new Error('Timeout — a mérés lehet még fut; nézd /tmp/sync_site_speed_worker.log a NAS-on');
 }
 
 async function loadHistory() {
@@ -155,7 +184,7 @@ document.getElementById('run').onclick = async () => {
     } else {
       msg('Háttérmérés elindult…');
     }
-    await pollUntilDone();
+    await pollUntilDone(Date.now());
   } catch (e) {
     msg(e.message || 'Hiba', false);
   } finally {

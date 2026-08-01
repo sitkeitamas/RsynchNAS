@@ -6,6 +6,8 @@ set -uo pipefail
 SCRIPT_DIR="/volume1/homes/sitkeitamas/scripts"
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/sync_mailplus.env"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/sync_ssh_wait.sh"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG_FILE"; }
 
@@ -32,6 +34,10 @@ run_sync() {
     [[ "${SYNC_MAILPLUS_DRY_RUN:-}" == "1" ]] && dry_run_flag=(--dry-run)
 
     log "INDUL: ${SOURCE} -> ${REMOTE_HOST}:${REMOTE_DEST}"
+    if ! ssh_wait_reachable "${REMOTE_HOST}" "${REMOTE_PORT}" "${REMOTE_USER}" "$LOG_FILE" log; then
+        log "HIBA: SSH nem elérhető ${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_PORT} (VPN / DSM2?)"
+        return 1
+    fi
     ssh ${SSH_OPTS} -p "${REMOTE_PORT}" "${REMOTE_USER}@${REMOTE_HOST}" \
         "mkdir -p '${REMOTE_DEST}'" >> "$LOG_FILE" 2>&1 || {
         log "HIBA: távoli mappa nem hozható létre: ${REMOTE_DEST}"

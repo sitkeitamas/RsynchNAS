@@ -7,6 +7,8 @@ set -uo pipefail
 SCRIPT_DIR="/volume1/homes/sitkeitamas/scripts"
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/sync_video_bidir.env"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/sync_ssh_wait.sh"
 
 LOCK_FILE="${PID_DIR}/sync_video_bidir.lock"
 SYNC_PID_FILE="${PID_DIR}/sync_video_bidir.pid"
@@ -107,7 +109,12 @@ if [[ "$DO_PUSH" == "1" ]]; then
     push_ederics_to_bp || rc=1
 fi
 if [[ "$DO_PULL" == "1" ]]; then
-    pull_bp_to_ederics || rc=1
+    if ! ssh_wait_reachable "${BP_HOST}" "${BP_PORT}" "${BP_USER}" "$LOG_FILE" log; then
+        log "HIBA: BP SSH nem elérhető pull előtt — VPN?"
+        rc=1
+    else
+        pull_bp_to_ederics || rc=1
+    fi
 fi
 
 log "--- Videó bidir VÉGE | össz idő: $(( $(date +%s) - START )) mp | rc=${rc} ---"

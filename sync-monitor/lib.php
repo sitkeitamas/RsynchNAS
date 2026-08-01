@@ -325,9 +325,9 @@ function mailplus_last_run_ok(?string $startTs, ?string $endTs, array $errorLine
     if ($startTs === null || $endTs === null || $endTs < $startTs) {
         return false;
     }
-    $kesz = log_last_match(MAILPLUS_LOG, 'KÉSZ |');
+    $kesz = log_last_match(MAILPLUS_LOG, 'rsync total:');
     if ($kesz === null) {
-        $kesz = log_last_match(MAILPLUS_LOG, 'DRY_RUN KÉSZ');
+        $kesz = log_last_match(MAILPLUS_LOG, 'DRY_RUN');
     }
     $keszTs = parse_ts($kesz);
     if ($keszTs !== null && $keszTs >= $startTs && $keszTs <= $endTs) {
@@ -640,7 +640,7 @@ function build_jobs_summary(array $processes, ?array $bidir = null): array
     $mailStart = (int)($mailEnv['SYNC_HOUR_START'] ?? 2);
     $mailEnd = (int)($mailEnv['SYNC_HOUR_END'] ?? 5);
     $mStart = log_last_match(MAILPLUS_LOG, 'INDUL:');
-    $mEnd = log_last_match(MAILPLUS_LOG, 'MailPlus szinkron VÉGE');
+    $mEnd = log_last_match(MAILPLUS_LOG, 'mp ---', 'MailPlus');
     $mStartTs = parse_ts($mStart);
     $mEndTs = parse_ts($mEnd);
     $mDuration = null;
@@ -683,8 +683,8 @@ function build_jobs_summary(array $processes, ?array $bidir = null): array
         $mLabel = 'Hiba (' . count($mErrors) . ')';
     }
     foreach ($mErrors as $err) {
-        if (str_contains($err, 'timeout') || str_contains($err, 'Timeout') || str_contains($err, 'Connection refused')) {
-            $mHints[] = 'SSH timeout a DSM2 (.19) felé — VPN vagy naszareti elérhetőség 03:30-kor?';
+        if (str_contains($err, 'SSH nem elérhető') || str_contains($err, 'timeout') || str_contains($err, 'Timeout') || str_contains($err, 'Connection refused')) {
+            $mHints[] = 'SSH timeout DSM2 felé — VPN éjjel leállhat (01–03 között). Futtasd: sync_vpn_keepalive DSM task 30 percenként 01–05; ma: sync_mailplus_now.sh';
         } elseif (str_contains($err, 'távoli mappa')) {
             $mHints[] = 'Cél mappa: naszareti /volume1/NetBackup/mailplus-server — írási jog';
         }
@@ -935,17 +935,43 @@ const SITE_SPEED_RESULT_FILE = '/tmp/sync_site_speed_result.json';
 const SITE_SPEED_HISTORY_FILE = '/tmp/sync_site_speed_history.json';
 const SITE_SPEED_HISTORY_MAX = 12;
 
+function process_alive(int $pid): bool
+{
+    if ($pid <= 0) {
+        return false;
+    }
+    return is_readable('/proc/' . $pid . '/status');
+}
+
+function site_speed_worker_ps_running(): bool
+{
+    return str_contains(run('ps aux 2>/dev/null'), 'run_site_speed.php');
+}
+
 function site_speed_job_running(): bool
 {
+    if (site_speed_worker_ps_running()) {
+        return true;
+    }
     if (!is_readable(SITE_SPEED_LOCK_FILE)) {
         return false;
     }
     $lock = json_decode((string)file_get_contents(SITE_SPEED_LOCK_FILE), true);
+    if (!is_array($lock)) {
+        @unlink(SITE_SPEED_LOCK_FILE);
+        return false;
+    }
     $pid = (int)($lock['pid'] ?? 0);
-    if ($pid > 0 && trim(run('kill -0 ' . $pid . ' 2>/dev/null', 1)) === '') {
+    if (process_alive($pid)) {
         return true;
     }
-    @unlink(SITE_SPEED_LOCK_FILE);
+    $age = time() - (int)($lock['ts'] ?? 0);
+    if (($lock['phase'] ?? '') === 'starting' && $age < 60) {
+        return true;
+    }
+    if ($age > 300) {
+        @unlink(SITE_SPEED_LOCK_FILE);
+    }
     return false;
 }
 
@@ -989,10 +1015,22 @@ function start_site_speed_job(int $mb, string $label): array
         ];
     }
     $mb = max(5, min(SITE_SPEED_MAX_MB, $mb));
-    $label = trim(preg_replace('/[^\p{L}\p{N}\s._()\/-]/u', '', $label) ?? '');
+    $label = trim(str_replace(["\0", "\n", "\r"], '', $label));
+    if (strlen($label) > 80) {
+        $label = substr($label, 0, 80);
+    }
     $php = is_executable('/usr/local/bin/php82') ? '/usr/local/bin/php82' : 'php';
     $worker = __DIR__ . '/run_site_speed.php';
     @unlink(SITE_SPEED_RESULT_FILE);
+    $pending = [
+        'pid' => 0,
+        'mb' => $mb,
+        'label' => $label,
+        'started' => date('c'),
+        'ts' => time(),
+        'phase' => 'starting',
+    ];
+    file_put_contents(SITE_SPEED_LOCK_FILE, json_encode($pending, JSON_UNESCAPED_UNICODE));
     $cmd = sprintf(
         'nohup %s %s %d %s >> /tmp/sync_site_speed_worker.log 2>&1 &',
         escapeshellarg($php),
@@ -1000,9 +1038,17 @@ function start_site_speed_job(int $mb, string $label): array
         $mb,
         escapeshellarg($label)
     );
-    run($cmd, 5);
-    usleep(300000);
-    if (!site_speed_job_running()) {
+    run($cmd);
+    $started = false;
+    for ($i = 0; $i < 20; $i++) {
+        usleep(200000);
+        if (site_speed_worker_ps_running()) {
+            $started = true;
+            break;
+        }
+    }
+    if (!$started) {
+        @unlink(SITE_SPEED_LOCK_FILE);
         throw new RuntimeException('Háttér mérés nem indult el — lásd /tmp/sync_site_speed_worker.log');
     }
     return [
@@ -1017,9 +1063,11 @@ function start_site_speed_job(int $mb, string $label): array
 function site_speed_poll(): array
 {
     if (site_speed_job_running()) {
-        $lock = json_decode((string)file_get_contents(SITE_SPEED_LOCK_FILE), true) ?: [];
+        $lock = is_readable(SITE_SPEED_LOCK_FILE)
+            ? (json_decode((string)file_get_contents(SITE_SPEED_LOCK_FILE), true) ?: [])
+            : [];
         return [
-            'status' => 'running',
+            'status' => site_speed_worker_ps_running() ? 'running' : 'starting',
             'label' => $lock['label'] ?? '',
             'started' => $lock['started'] ?? null,
             'mb' => $lock['mb'] ?? null,
