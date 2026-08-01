@@ -5,7 +5,18 @@ Budapesti Synology (`nasznagy`) → edericsi DSM2 (`dsm2`) rsync-alapú tükröz
 **Éles telepítés:** `nasznagy:/volume1/homes/sitkeitamas/scripts/`  
 **Utolsó frissítés:** 2026-06-11 (homes NetBackup cél, kezdeti feltöltés kész, éjszakai sync ellenőrizve)
 
-Kapcsolódó hálózat/VPN dokumentáció: [beryl-s2s-vpn](https://github.com/sitkeitamas/beryl-s2s-vpn)
+## Kapcsolódó repó — szereposztás
+
+Két testvérrepó; **bármelyikből indulva** ugyanez a szabály:
+
+| Repó | Miért van | Tipikus téma |
+|------|-----------|--------------|
+| **Ez (`RsynchNAS`)** | NAS **rsync / sync éles scriptek** (mester) | videó, homes, webcam, MailPlus sync, `nas-sync.lan` monitor |
+| **[beryl-s2s-vpn](https://github.com/sitkeitamas/beryl-s2s-vpn)** | Hálózat, VPN, DNS, router, DSM export / geo-redundancia **terv** | WireGuard, split-DNS, Beryl, `local.lan`, DDNS |
+
+- Éles sync kód: `nasznagy:~/scripts/` ← **ez a repó** a forrás
+- A `beryl-s2s-vpn/scripts/nas/` **másolat / sablon** a VPN-doksi mellett; sync változásnál **itt** commitolj először
+- VPN / DNS / router kérdés → [beryl-s2s-vpn](https://github.com/sitkeitamas/beryl-s2s-vpn)
 
 ---
 
@@ -139,4 +150,4 @@ nasznagy (192.168.5.9)
 
 ## Kapcsolódó dokumentáció (git)
 
-A `beryl-s2s-vpn` repóban: hálózat, DNS, topológia → `docs/dns-split.md`, `docs/topology.md`.
+Hálózat / VPN / DNS → [beryl-s2s-vpn](https://github.com/sitkeitamas/beryl-s2s-vpn) (`docs/dns-split.md`, `docs/topology.md`, gyökér-README szereposztás).
