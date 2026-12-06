@@ -1,13 +1,13 @@
 # Homes → naszika (DSM3) geo-redundancia
 
-**Forrás:** `nasznagy` (`192.168.5.9`, x86_64) — `/volume1/homes/<user>/Drive`  
-**Cél:** `naszika` (`192.168.9.29`, aarch64) — `/volume1/NetBackup/homes/<user>/` (sitkeitamas tulajdon, nincs user-home ACL harc)  
+**Forrás:** `nasznagy` (`192.168.5.9`, x86_64) — `/volume1/homes/<user>/Drive` **és** `…/Photos` (tamas.sitkei, zsofia.sitkei)  
+**Cél:** `naszika` (`192.168.9.29`, aarch64) — `/volume1/NetBackup/homes/<user>/` (Drive) + `/volume1/NetBackup/photo/<user>/` (Photos). sitkeitamas tulajdon, nincs user-home ACL harc. Photos **nem** mehet `NetBackup/homes/<user>/Photos` alá: a Drive pár `--delete` törölné.
 **Kapcsolat:** közvetlen IP, SSH port **22** (VPN-en keresztül, **ne** QuickConnect/222)  
 **Állapot (2026-06-11):** kezdeti feltöltés kész, éjszakai inkrementális sync működik — lásd [Üzemeltetési állapot](#üzemeltetési-állapot-2026-06-11)
 
 ## Működés
 
-1. `sync_homes_trigger.sh` — **30 percenként** ellenőrzi, változott-e valamelyik `Drive` mappa.
+1. `sync_homes_trigger.sh` — **30 percenként** ellenőrzi, változott-e valamelyik conf-beli forrás (`Drive` + Photos).
 2. Ha változás van, **pending** állapotba kerül (`/tmp/sync_homes_pending`).
 3. A tényleges másolás csak az **éjszakai ablakban** fut (alapértelmezés: **01:00–06:00**).
 4. Sávszél-korlát: **2000 KB/s** (~2 MB/s) — a videó sync alatt marad.
@@ -108,15 +108,20 @@ ssh -t sitkeitamas@192.168.9.29 'bash -s' < enable_rsync_dsm3.sh
 | tamas.sitkei | `.../Drive` | `/volume1/NetBackup/homes/tamas.sitkei/` |
 | zsofia.sitkei | `.../Drive` | `/volume1/NetBackup/homes/zsofia.sitkei/` |
 | tamas.sitkei.jr | `.../Drive` | `/volume1/NetBackup/homes/tamas.sitkei.jr/` |
+| tamas.sitkei | `.../Photos` | `/volume1/NetBackup/photo/tamas.sitkei/` |
+| zsofia.sitkei | `.../Photos` | `/volume1/NetBackup/photo/zsofia.sitkei/` |
+| andrea.tundik | `.../Photos` | `/volume1/NetBackup/photo/andrea.tundik/` |
+| sitkeitamas | `.../Photos` | `/volume1/NetBackup/photo/sitkeitamas/` |
+| tamas.sitkei.jr | `.../Photos` | `/volume1/NetBackup/photo/tamas.sitkei.jr/` |
 
-A forrás a Synology Drive mappa (`Drive/`). A cél **nem** a user home — backup cél, egy tulajdonos (`sitkeitamas`).
+A Drive forrás a Synology Drive mappa (`Drive/`). A Photos forrás a Synology Photos personal library (`Photos/`, YYYY/MM + MobileBackup). A cél **nem** a user home — backup cél, egy tulajdonos (`sitkeitamas`). Photos külön `NetBackup/photo/` alatt van, hogy a Drive `--delete` ne törölje.
 
 ## Fájlok
 
 | Fájl | Szerep |
 |------|--------|
 | `sync_homes.env` | host, port, bwlimit, poll, éjszakai ablak, `HOMES_TRANSPORT` |
-| `sync_homes_folders.conf` | user `Drive` párok |
+| `sync_homes_folders.conf` | user `Drive` + Photos párok |
 | `sync_homes_to_dsm3.sh` | rsync motor (+ tar fallback) |
 | `sync_homes_trigger.sh` | 30 perces figyelő + éjszakai indítás |
 | `sync_homes_now.sh` | azonnali teljes sync (ablak figyelmen kívül) |

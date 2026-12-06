@@ -14,7 +14,7 @@ LOCK_FILE="${PID_DIR}/sync_homes.lock"
 HOMES_SYNC_PID_FILE="${PID_DIR}/sync_homes_sync.pid"
 
 homes_rsync_running() {
-    ps aux 2>/dev/null | grep -E "[r]sync .*${REMOTE_USER}@${REMOTE_HOST}:.*/volume1/NetBackup/homes/" >/dev/null 2>&1
+    ps aux 2>/dev/null | grep -E "[r]sync .*${REMOTE_USER}@${REMOTE_HOST}:.*/volume1/NetBackup/(homes|photo)/" >/dev/null 2>&1
 }
 
 in_sync_window() {

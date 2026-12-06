@@ -1,14 +1,12 @@
 #!/bin/bash
 # DSM2: kétirányú videó sync — egy helyről vezérelve
-# 1) Ederics → BP: új/friss (NINCS --delete a BP-n)
+# 1) Ederics → BP: új/friss (NINCS --delete a BP-n), olvasható jogokkal
 # 2) BP → Ederics: tükör (--delete, BP a master)
 set -uo pipefail
 
 SCRIPT_DIR="/volume1/homes/sitkeitamas/scripts"
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/sync_video_bidir.env"
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/sync_ssh_wait.sh"
 
 LOCK_FILE="${PID_DIR}/sync_video_bidir.lock"
 SYNC_PID_FILE="${PID_DIR}/sync_video_bidir.pid"
@@ -18,7 +16,7 @@ RSYNC_EXCLUDES=(--exclude='@eaDir/' --exclude='thumb_*.jpg' --exclude='#recycle/
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG_FILE"; }
 
 video_rsync_busy() {
-    ps aux 2>/dev/null | grep -E "[r]sync .*(/volume1/video|volume1/video)" | grep -v grep >/dev/null 2>&1
+    ps aux 2>/dev/null | grep -E "[r]sync .*(/volume1/(video|Sorozatok|Kötelezők)|volume1/(video|Sorozatok|Kötelezők))" | grep -v grep >/dev/null 2>&1
 }
 
 parse_pairs() {
@@ -41,7 +39,7 @@ run_rsync_logged() {
     local tmplog result
     log "INDUL: ${label}"
     tmplog=$(mktemp)
-    rsync "$@" 2>&1 | tee "$tmplog" || true
+    rsync "$@" 2>&1 | tee -a "$LOG_FILE" "$tmplog" || true
     result=$(cat "$tmplog")
     rm -f "$tmplog"
     if echo "$result" | grep -qE "rsync service is no running|Permission denied \(13\)|rsync error:"; then
@@ -52,6 +50,20 @@ run_rsync_logged() {
     sent=$(echo "$result" | grep "^sent " | head -1 | awk '{print $2, $3, $4, $5}')
     log "KÉSZ: ${label} | sent: ${sent:-?}"
     return 0
+}
+
+# BP-n: túl szűk jogok (700 mappa, 600 fájl) — Jellyfin sc-jellyfin nem látja
+fix_bp_traversal_perms() {
+    [[ "${BP_FIX_RESTRICTIVE_PERMS:-1}" == "1" ]] || return 0
+    local bp_path
+    while IFS='|' read -r bp_path _dsm_path; do
+        [[ -n "$bp_path" ]] || continue
+        log "Jogok javítása BP-n: ${bp_path}"
+        ssh ${SSH_OPTS} -p "${BP_PORT}" "${BP_USER}@${BP_HOST}" \
+            "find $(printf '%q' "$bp_path") -type d ! -path '*/@eaDir/*' ! -perm -005 -exec chmod 755 {} + 2>/dev/null; \
+             find $(printf '%q' "$bp_path") -type f ! -path '*/@eaDir/*' ! -perm -004 -exec chmod 644 {} + 2>/dev/null" \
+            || log "FIGYELMEZTETÉS: BP jog javítás részben sikertelen (${bp_path})"
+    done < <(parse_pairs)
 }
 
 # Ederics → BP (nincs --delete)
@@ -66,6 +78,7 @@ push_ederics_to_bp() {
             -e "ssh ${SSH_OPTS} -p ${BP_PORT}" \
             "${dsm_path}/" "${BP_USER}@${BP_HOST}:${bp_path}/" || rc=1
     done < <(parse_pairs)
+    fix_bp_traversal_perms || rc=1
     return "$rc"
 }
 
@@ -109,12 +122,7 @@ if [[ "$DO_PUSH" == "1" ]]; then
     push_ederics_to_bp || rc=1
 fi
 if [[ "$DO_PULL" == "1" ]]; then
-    if ! ssh_wait_reachable "${BP_HOST}" "${BP_PORT}" "${BP_USER}" "$LOG_FILE" log; then
-        log "HIBA: BP SSH nem elérhető pull előtt — VPN?"
-        rc=1
-    else
-        pull_bp_to_ederics || rc=1
-    fi
+    pull_bp_to_ederics || rc=1
 fi
 
 log "--- Videó bidir VÉGE | össz idő: $(( $(date +%s) - START )) mp | rc=${rc} ---"

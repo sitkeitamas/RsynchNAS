@@ -8,7 +8,7 @@ Minden szinkron feladatnak itt kell megjelennie a job dashboardon. Új feladat f
 
 | ID | Név a panelen | Irány | Vezérlés / trigger | Log | DSM task |
 |----|---------------|-------|-------------------|-----|----------|
-| `video` | Videó bidir (DSM2) | Ederics ↔ BP (DSM2 vezérli) | DSM2: `sync_video_bidir_trigger` (120s poll) + boot | `video_bidir.log` (DSM2) | DSM2 boot: `sync_video_bidir_control.sh start` |
+| `video` | Videó bidir (DSM2) | Ederics ↔ BP (DSM2 vezérli); mappák: `video` + `Sorozatok` + `Kötelezők` | DSM2: `sync_video_bidir_trigger` (120s poll) + boot | `video_bidir.log` (DSM2) | DSM2 boot: `sync_video_bidir_control.sh start`; Kötelezők: előbb DSM2 shared folder |
 | `homes` | Homes → DSM3 | nasznagy → naszika NetBackup | nasznagy: `sync_homes_trigger` (30 min poll, 01–06 sync) | `homes_sync.log` | `sync_control.sh start` (boot) |
 | `mailplus` | MailPlus → DSM2 | nasznagy → naszareti standby | DSM task 03:30 + `sync_mailplus_now.sh` | `mailplus_sync.log` | `mailplus-sync-to-dsm2` naponta 03:30 |
 | `webcam` | Webcam → homepage | DSM2 snapshot → nasznagy web | DSM task 10 perc | `sync_log.txt` | `webcam photos` 10 perc: `sync_ederics.sh` |

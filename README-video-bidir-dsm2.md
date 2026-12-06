@@ -16,7 +16,7 @@ A **nasznagy** videó trigger **ki van kapcsolva** (`VIDEO_SYNC_DISABLED=1`) —
 | Fájl | Szerep |
 |------|--------|
 | `sync_video_bidir.env` | BP host, bwlimit, poll 120s |
-| `sync_folders.conf` | `/volume1/video\|/volume1/video` |
+| `sync_folders.conf` | `/volume1/video` + `/volume1/Sorozatok` + `/volume1/Kötelezők` (párok mindkét oldalon azonos path) |
 | `sync_video_bidir.sh` | motor (push + pull) |
 | `sync_video_bidir_trigger.sh` | figyelő (local + BP mtime SSH) |
 | `sync_video_bidir_control.sh` | start / stop / restart |
@@ -56,6 +56,12 @@ bash /volume1/homes/sitkeitamas/scripts/sync_video_bidir_control.sh start
 ```
 
 User: `sitkeitamas`
+
+## Kötelezők (2026-11-16)
+
+`sync_folders.conf`: `/volume1/Kötelezők|/volume1/Kötelezők` (BP master → DSM2).  
+DSM2-n előbb **Shared Folder** kell DSM UI-ból (`sitkeitamas` nem tud `/volume1/` alá mkdir-et).  
+Részletek / dry-run: `beryl-s2s-vpn/docs/beryl-nas-sync-plan.md` § 2026-11-16.
 
 ## Kézi teljes sync
 

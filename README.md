@@ -123,7 +123,7 @@ nasznagy (192.168.5.9)
 | `video_sync.log` nem frissül | root + `$HOME` útvonal | sitkeitamas user + abszolút útvonalak (javítva) |
 | Homepage képek régiek | webcam task root volt | sitkeitamas user (javítva 2026-06-08) |
 | Homes: `Permission denied` + rsync code 43 | **DSM3 rsync szolgáltatás ki** | naszika: Vezérlőpult → Fájlszolgáltatások → rsync → [README-homes-sync.md](README-homes-sync.md) |
-| Videó rossz mappába megy | `sync_folders.conf` elírás | Egy sor: `/volume1/video\|/volume1/video` |
+| Videó rossz mappába megy | `sync_folders.conf` elírás | Párok: `video`, `Sorozatok`, `Kötelezők` |
 | Env/conf változás „nem érvényesül” | Futó rsync a régi paraméterekkel | `sync_now.sh` / `sync_homes_now.sh` / restart |
 
 ## Legfrissebb felismerések
